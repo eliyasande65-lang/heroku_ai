@@ -1,26 +1,30 @@
 [app]
 title = Heroku
 package.name = heroku
-package.domain = ke.elias.sande
+package.domain = org.elias
 source.dir = .
-source.include_exts = py,kv,png,jpg,jpeg,atlas,json,txt
-version = 0.1.0
-requirements = python3,kivy
-android.icon.filename = %(source.dir)s/assets/heroku_icon.png
+source.include_exts = py,kv,png,json
+source.exclude_dirs = tests, bin, libs, .github, .buildozer, engine-dl, llama.cpp, docs
+version = 1.0.0
+requirements = python3,kivy==2.3.0,pyjnius,android,openssl,certifi
+icon.filename = %(source.dir)s/assets/icon.png
 orientation = portrait
 fullscreen = 0
-android.api = 35
-android.minapi = 21
+
+android.permissions = INTERNET,QUERY_ALL_PACKAGES,WRITE_SETTINGS
+android.api = 33
+android.minapi = 24
 android.ndk = 25b
-android.archs = armeabi-v7a, arm64-v8a
-android.permissions = INTERNET
 android.accept_sdk_license = True
-android.private_storage = True
-android.allow_backup = False
-p4a.bootstrap = sdl2
-# Pin python-for-android to the upstream fix for the pip 26.3 venv failure.
-p4a.branch = develop
-p4a.commit = 699e62353398b08aaa18eb6695b6cc49c4628f69
+android.archs = arm64-v8a, armeabi-v7a
+android.allow_backup = True
+
+# Offline AI engine (llama-server), built by the "engine" job in the GitHub workflow.
+# Named lib*.so so Android unpacks it into the app's native library folder, the one place it may run.
+android.add_libs_armeabi_v7a = libs/armeabi-v7a/libllamaserver.so
+android.add_libs_arm64_v8a = libs/arm64-v8a/libllamaserver.so
+
+p4a.branch = v2024.01.21
 
 [buildozer]
 log_level = 2
