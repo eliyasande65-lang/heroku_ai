@@ -34,6 +34,12 @@ jobs:
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
           "$JAVA_HOME_17_X64/bin/java" -version
 
+      - name: Prepare launcher icon
+        run: |
+          python -m pip install cairosvg
+          mkdir -p assets
+          python -c "import cairosvg; cairosvg.svg2png(url='assets/heroku_logo.svg', write_to='assets/heroku_icon.png', output_width=512, output_height=512)"
+
       - name: Build ARMv7 debug APK
         run: buildozer android debug
 
