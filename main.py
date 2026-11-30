@@ -28,8 +28,10 @@ BORDER = get_color_from_hex("#302B47")
 
 
 def label(text="", size=15, color=TEXT, bold=False, **kwargs):
-    w = Label(text=text, font_size=dp(size), color=color, bold=bold,
-              halign="left", valign="middle", **kwargs)
+    # Allow individual labels to override alignment without duplicate kwargs.
+    kwargs.setdefault("halign", "left")
+    kwargs.setdefault("valign", "middle")
+    w = Label(text=text, font_size=dp(size), color=color, bold=bold, **kwargs)
     w.bind(size=lambda obj, val: setattr(obj, "text_size", (val[0], None)))
     return w
 
