@@ -72,6 +72,46 @@ jobs:
           print("Generated real PNG launcher icon:", len(png), "bytes")
           PY
 
+      - name: Prepare python-for-android and avoid missing optional OpenMP runtime
+        run: |
+          # This initializes the pinned p4a checkout before the native build.
+          buildozer android p4a -- --help
+
+          # ThorVG currently assumes NDKs ship libomp.so at one fixed glob.
+          # OpenMP is optional for this app; disable it and guard the copy.
+          python - <<'PY'
+          from pathlib import Path
+
+          recipe = Path(".buildozer/android/platform/python-for-android/pythonforandroid/recipes/libthorvg/__init__.py")
+          source = recipe.read_text(encoding="utf-8")
+
+          source = source.replace(
+              '"-Dextra=opengl_es,lottie_exp,openmp",',
+              '"-Dextra=opengl_es,lottie_exp",'
+          )
+          source = source.replace(
+              "from os.path import join\n",
+              "from os.path import join, isfile\n"
+          )
+
+          old = '''            pattern = join(self.ctx.ndk.llvm_prebuilt_dir, "lib/clang/*/lib/linux", lib_arch)
+            clang_lib_dir = glob(pattern)[0]
+            libomp = join(clang_lib_dir, "libomp.so")
+            shprint(sh.cp, libomp, join("install", "lib"))
+          '''
+          new = '''            pattern = join(self.ctx.ndk.llvm_prebuilt_dir, "lib/clang/*/lib/linux", lib_arch)
+            clang_lib_dirs = glob(pattern)
+            if clang_lib_dirs:
+                libomp = join(clang_lib_dirs[0], "libomp.so")
+                if isfile(libomp):
+                    shprint(sh.cp, libomp, join("install", "lib"))
+          '''
+          if old not in source:
+              raise SystemExit("Expected libthorvg runtime-copy block was not found; refusing to patch")
+          recipe.write_text(source.replace(old, new, 1), encoding="utf-8")
+          print("Patched libthorvg: OpenMP disabled; missing optional libomp no longer aborts build.")
+          PY
+
       - name: Build universal ARMv7 plus ARM64 APK
         run: buildozer android debug
 
