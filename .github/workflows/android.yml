@@ -34,11 +34,43 @@ jobs:
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
           "$JAVA_HOME_17_X64/bin/java" -version
 
-      - name: Prepare launcher icon
+      - name: Generate native PNG launcher icon
         run: |
-          python -m pip install cairosvg
           mkdir -p assets
-          python -c "import cairosvg; cairosvg.svg2png(url='assets/heroku_logo.svg', write_to='assets/heroku_icon.png', output_width=512, output_height=512)"
+          python - <<'PY'
+          import math, struct, zlib
+          from pathlib import Path
+          W = H = 512
+          pixels = bytearray(W * H * 4)
+          def inside_round(x, y, x0, y0, x1, y1, r):
+              cx = min(max(x, x0+r), x1-r)
+              cy = min(max(y, y0+r), y1-r)
+              return (x-cx)**2 + (y-cy)**2 <= r*r
+          for y in range(H):
+              for x in range(W):
+                  if inside_round(x, y, 0, 0, W, H, 112):
+                      # rich purple field with subtle vertical color shift
+                      t = y / (H-1)
+                      bg = (int(103-12*t), int(82-9*t), int(226-8*t), 255)
+                  else:
+                      bg = (11, 11, 19, 0)
+                  # crisp white H monogram
+                  h = (142 <= x <= 202 and 126 <= y <= 386) or (310 <= x <= 370 and 126 <= y <= 386) or (202 <= x <= 310 and 226 <= y <= 286)
+                  # soft inset circular node accent at the crossbar center
+                  node = (x-256)**2 + (y-256)**2 <= 21**2
+                  if h:
+                      bg = (250, 248, 255, 255)
+                  if node:
+                      bg = (11, 11, 19, 255)
+                  i = (y*W+x)*4
+                  pixels[i:i+4] = bytes(bg)
+          def chunk(kind, data):
+              return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind+data)&0xffffffff)
+          raw = b"".join(b"\x00" + bytes(pixels[y*W*4:(y+1)*W*4]) for y in range(H))
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", W,H,8,6,0,0,0)) + chunk(b"IDAT", zlib.compress(raw,9)) + chunk(b"IEND", b"")
+          Path("assets/heroku_icon.png").write_bytes(png)
+          print("Generated real PNG launcher icon:", len(png), "bytes")
+          PY
 
       - name: Build ARMv7 debug APK
         run: buildozer android debug
