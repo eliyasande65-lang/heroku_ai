@@ -1,38 +1,147 @@
-name: Android APK
+name: Build Heroku APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, master, chatgpt-heroku-build]
   workflow_dispatch:
-
-permissions:
-  contents: read
+    inputs:
+      llama_ref:
+        description: "llama.cpp branch or tag to build the engine from"
+        default: "master"
 
 jobs:
-  build:
+  # ---------------------------------------------------------------------------
+  # 1) Build the offline AI engine (llama.cpp's llama-server) for 32-bit and 64-bit ARM.
+  #    Isolated job: if it fails, the APK below still builds (without chat engine).
+  # ---------------------------------------------------------------------------
+  engine:
+    name: Engine (${{ matrix.abi }})
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 32-bit ARM has no fp16 NEON intrinsics, so llama.cpp's llamafile/sgemm.cpp kernels
+          # cannot compile there ("use of undeclared identifier 'vld1q_f16'"). Turn them off.
+          - abi: armeabi-v7a
+            extra: "-DGGML_LLAMAFILE=OFF"
+          - abi: arm64-v8a
+            extra: ""
+    env:
+      LLAMA_REF: ${{ github.event.inputs.llama_ref || 'master' }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Clone llama.cpp
+        run: |
+          git clone --depth 1 --branch "$LLAMA_REF" https://github.com/ggml-org/llama.cpp.git llama.cpp
+          echo "llama.cpp commit: $(git -C llama.cpp rev-parse HEAD)"
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Configure (Android NDK, ${{ matrix.abi }})
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          echo "NDK: $NDK"
+          cmake -S llama.cpp -B build \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=${{ matrix.abi }} \
+            -DANDROID_PLATFORM=android-24 \
+            -DANDROID_STL=c++_static \
+            -DANDROID_ARM_NEON=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_NATIVE=OFF \
+            -DGGML_OPENMP=OFF \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DLLAMA_CURL=OFF \
+            -DLLAMA_OPENSSL=OFF \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_TOOLS=ON \
+            -DLLAMA_BUILD_SERVER=ON \
+            ${{ matrix.extra }}
+
+      - name: Build llama-server
+        run: cmake --build build --config Release --target llama-server -j"$(nproc)"
+
+      - name: Package as libllamaserver.so
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          BIN=$(find build -type f -name llama-server | head -n 1)
+          echo "Found: $BIN"
+          mkdir -p out
+          cp "$BIN" out/libllamaserver.so
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" out/libllamaserver.so || true
+          ls -l out
+          file out/libllamaserver.so || true
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d out/libllamaserver.so | grep NEEDED || true
+
+      - uses: actions/upload-artifact@v4
         with:
-          python-version: "3.11"
+          name: engine-${{ matrix.abi }}
+          path: out/libllamaserver.so
 
-      - name: Install build dependencies
+  # ---------------------------------------------------------------------------
+  # 2) Build the APK (works with the proven Buildozer recipe) and bundle the engine.
+  # ---------------------------------------------------------------------------
+  tests:
+    name: Python core tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Run offline core tests
+        run: |
+          chmod +x tests/fake-llama-server.sh
+          python -m unittest discover -s tests -v
+
+  apk:
+    name: Build APK
+    needs: [engine, tests]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download engine builds
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: engine-*
+          path: engine-dl
+
+      - name: Place engine libraries (skip any that failed)
+        run: |
+          for abi in armeabi-v7a arm64-v8a; do
+            src="engine-dl/engine-$abi/libllamaserver.so"
+            if [ -s "$src" ]; then
+              mkdir -p "libs/$abi"
+              cp "$src" "libs/$abi/libllamaserver.so"
+              echo "engine for $abi: OK ($(du -h "$src" | cut -f1))"
+            else
+              echo "engine for $abi: MISSING (APK will build without it for this ABI)"
+              key=$(echo "$abi" | tr '-' '_')
+              sed -i "/^android.add_libs_${key} *=/d" buildozer.spec
+            fi
+          done
+          grep -n "add_libs" buildozer.spec || echo "no add_libs lines left"
+
+      - name: System packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
-          python -m pip install --upgrade pip
-          python -m pip install buildozer cython==0.29.36
+          sudo apt-get install -y git zip unzip autoconf automake libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
 
-      - name: Select Java 17 for Gradle
-        run: |
-          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
-          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
-          "$JAVA_HOME_17_X64/bin/java" -version
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Buildozer
+        run: pip install buildozer==1.5.0 cython==0.29.37 virtualenv
 
       - name: Generate native PNG launcher icon
         run: |
@@ -68,57 +177,36 @@ jobs:
               return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind+data)&0xffffffff)
           raw = b"".join(b"\x00" + bytes(pixels[y*W*4:(y+1)*W*4]) for y in range(H))
           png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", W,H,8,6,0,0,0)) + chunk(b"IDAT", zlib.compress(raw,9)) + chunk(b"IEND", b"")
-          Path("assets/heroku_icon.png").write_bytes(png)
+          Path("assets/icon.png").write_bytes(png)
           print("Generated real PNG launcher icon:", len(png), "bytes")
           PY
 
-      - name: Prepare python-for-android and avoid missing optional OpenMP runtime
+
+      - name: Build APK (first build takes 20-40 minutes)
+        run: buildozer -v android debug 2>&1 | tee build.log
+
+      - name: Show errors
+        if: failure()
+        run: grep -n -i -B2 -A8 "error\|failed\|exception" build.log | tail -150
+
+      - name: Inspect APK (is the engine inside? is it extractable?)
+        if: success()
         run: |
-          # This initializes the pinned p4a checkout before the native build.
-          buildozer android p4a -- --help
+          APK=$(ls bin/*.apk | head -n 1)
+          echo "APK: $APK"
+          unzip -l "$APK" | grep -i "llamaserver" || echo "!! engine library not found inside the APK"
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | tail -n 1)
+          [ -n "$AAPT" ] && "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -i "extractNativeLibs" || echo "extractNativeLibs not set in manifest (default applies)"
 
-          # ThorVG currently assumes NDKs ship libomp.so at one fixed glob.
-          # OpenMP is optional for this app; disable it and guard the copy.
-          python - <<'PY'
-          from pathlib import Path
-
-          recipe = Path(".buildozer/android/platform/python-for-android/pythonforandroid/recipes/libthorvg/__init__.py")
-          source = recipe.read_text(encoding="utf-8")
-
-          source = source.replace(
-              '"-Dextra=opengl_es,lottie_exp,openmp",',
-              '"-Dextra=opengl_es,lottie_exp",'
-          )
-          source = source.replace(
-              "from os.path import join\n",
-              "from os.path import join, isfile\n"
-          )
-
-          old = '''            pattern = join(self.ctx.ndk.llvm_prebuilt_dir, "lib/clang/*/lib/linux", lib_arch)
-            clang_lib_dir = glob(pattern)[0]
-            libomp = join(clang_lib_dir, "libomp.so")
-            shprint(sh.cp, libomp, join("install", "lib"))
-          '''
-          new = '''            pattern = join(self.ctx.ndk.llvm_prebuilt_dir, "lib/clang/*/lib/linux", lib_arch)
-            clang_lib_dirs = glob(pattern)
-            if clang_lib_dirs:
-                libomp = join(clang_lib_dirs[0], "libomp.so")
-                if isfile(libomp):
-                    shprint(sh.cp, libomp, join("install", "lib"))
-          '''
-          if old not in source:
-              raise SystemExit("Expected libthorvg runtime-copy block was not found; refusing to patch")
-          recipe.write_text(source.replace(old, new, 1), encoding="utf-8")
-          print("Patched libthorvg: OpenMP disabled; missing optional libomp no longer aborts build.")
-          PY
-
-      - name: Build universal ARMv7 plus ARM64 APK
-        run: buildozer android debug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
+        if: success()
         with:
-          name: heroku-armv7-debug-apk
+          name: heroku-apk
           path: bin/*.apk
-          if-no-files-found: error
-          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore

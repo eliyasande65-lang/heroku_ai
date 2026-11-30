@@ -1,0 +1,758 @@
+#:kivy 2.3.0
+#:import dp kivy.metrics.dp
+#:import FadeTransition kivy.uix.screenmanager.FadeTransition
+#:set BG (0.965, 0.973, 0.969, 1)
+#:set PRIMARY (0.07, 0.64, 0.56, 1)
+#:set PRIMARY_DARK (0.05, 0.5, 0.44, 1)
+#:set DARK (0.10, 0.08, 0.21, 1)
+#:set MUTED (0.45, 0.45, 0.55, 1)
+#:set CARDC (1, 1, 1, 1)
+#:set SOFT (0.93, 0.95, 0.95, 1)
+
+# ------------------------------------------------------------------ building blocks
+<Title@Label>:
+    font_size: '24sp'
+    bold: True
+    color: DARK
+    size_hint_y: None
+    height: dp(44)
+    text_size: self.width, self.height
+    halign: 'left'
+    valign: 'middle'
+
+<Section@Label>:
+    font_size: '16sp'
+    bold: True
+    color: PRIMARY_DARK
+    size_hint_y: None
+    height: dp(28)
+    text_size: self.width, self.height
+    halign: 'left'
+    valign: 'middle'
+
+<Muted@Label>:
+    font_size: '13sp'
+    color: MUTED
+    size_hint_y: None
+    text_size: self.width, None
+    height: self.texture_size[1]
+    halign: 'left'
+
+<Body@Label>:
+    font_size: '15sp'
+    color: DARK
+    size_hint_y: None
+    text_size: self.width, None
+    height: self.texture_size[1]
+    halign: 'left'
+
+<RowLabel@Label>:
+    font_size: '15sp'
+    color: DARK
+    text_size: self.size
+    halign: 'left'
+    valign: 'middle'
+
+<Card@BoxLayout>:
+    orientation: 'vertical'
+    padding: dp(14)
+    spacing: dp(8)
+    size_hint_y: None
+    height: self.minimum_height
+    canvas.before:
+        Color:
+            rgba: CARDC
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(16)]
+
+<PButton@Button>:
+    background_normal: ''
+    background_down: ''
+    background_color: 0, 0, 0, 0
+    color: 1, 1, 1, 1
+    bold: True
+    font_size: '15sp'
+    size_hint_y: None
+    height: dp(46)
+    canvas.before:
+        Color:
+            rgba: PRIMARY if self.state == 'normal' else PRIMARY_DARK
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(12)]
+
+<GButton@Button>:
+    background_normal: ''
+    background_down: ''
+    background_color: 0, 0, 0, 0
+    color: DARK
+    font_size: '15sp'
+    size_hint_y: None
+    height: dp(46)
+    canvas.before:
+        Color:
+            rgba: SOFT if self.state == 'normal' else (0.85, 0.89, 0.89, 1)
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(12)]
+
+<FieldInput@TextInput>:
+    size_hint_y: None
+    height: dp(44)
+    multiline: False
+    background_normal: ''
+    background_active: ''
+    background_color: SOFT
+    foreground_color: DARK
+    hint_text_color: MUTED
+    cursor_color: PRIMARY
+    padding: dp(12), dp(12)
+    font_size: '15sp'
+
+<FieldSpinner@Spinner>:
+    size_hint_y: None
+    height: dp(44)
+    background_normal: ''
+    background_down: ''
+    background_color: SOFT
+    color: DARK
+    font_size: '15sp'
+
+<Meter>:
+    size_hint_y: None
+    height: dp(10)
+    canvas:
+        Color:
+            rgba: 0.89, 0.92, 0.92, 1
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(5)]
+        Color:
+            rgba: self.bar_color
+        RoundedRectangle:
+            pos: self.pos
+            size: max(dp(10), self.width * max(0.0, min(1.0, self.value))), self.height
+            radius: [dp(5)]
+
+<NavButton@Button>:
+    active: False
+    background_normal: ''
+    background_down: ''
+    background_color: 0, 0, 0, 0
+    color: PRIMARY if self.active else MUTED
+    bold: self.active
+    font_size: '13sp'
+    canvas.before:
+        Color:
+            rgba: PRIMARY if self.active else (0, 0, 0, 0)
+        Rectangle:
+            pos: self.x + self.width * 0.3, self.top - dp(3)
+            size: self.width * 0.4, dp(3)
+
+<TierButton@ToggleButton>:
+    group: 'tier'
+    allow_no_selection: False
+    background_normal: ''
+    background_down: ''
+    background_color: 0, 0, 0, 0
+    color: (1, 1, 1, 1) if self.state == 'down' else DARK
+    font_size: '14sp'
+    halign: 'left'
+    valign: 'middle'
+    text_size: self.width - dp(24), self.height
+    size_hint_y: None
+    height: dp(88)
+    canvas.before:
+        Color:
+            rgba: PRIMARY if self.state == 'down' else CARDC
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(14)]
+
+<ChatBubble>:
+    size_hint_y: None
+    height: lbl.height + dp(28)
+    padding: dp(8), dp(4)
+    Widget:
+        size_hint_x: 0.2 if root.mine else 0.0001
+    BoxLayout:
+        padding: dp(12), dp(10)
+        canvas.before:
+            Color:
+                rgba: PRIMARY if root.mine else (0.89, 0.95, 0.94, 1)
+            RoundedRectangle:
+                pos: self.pos
+                size: self.size
+                radius: [dp(16)]
+        Label:
+            id: lbl
+            text: root.text
+            color: (1, 1, 1, 1) if root.mine else DARK
+            font_size: '15sp'
+            size_hint_y: None
+            text_size: self.width, None
+            height: self.texture_size[1]
+            halign: 'left'
+    Widget:
+        size_hint_x: 0.0001 if root.mine else 0.2
+
+<ChatRow>:
+    size_hint_y: None
+    height: dp(66)
+    spacing: dp(6)
+    padding: dp(8), dp(6)
+    canvas.before:
+        Color:
+            rgba: CARDC
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(14)]
+    Button:
+        id: open_btn
+        background_normal: ''
+        background_down: ''
+        background_color: 0, 0, 0, 0
+        text: root.title
+        color: DARK
+        halign: 'left'
+        valign: 'middle'
+        text_size: self.width - dp(12), self.height
+    Button:
+        id: del_btn
+        size_hint_x: None
+        width: dp(52)
+        text: 'Delete'
+        font_size: '12sp'
+        background_normal: ''
+        background_down: ''
+        background_color: 0, 0, 0, 0
+        color: (0.75, 0.2, 0.25, 1)
+
+<ToggleRow>:
+    size_hint_y: None
+    height: dp(52)
+    padding: dp(10), dp(4)
+    spacing: dp(8)
+    canvas.before:
+        Color:
+            rgba: CARDC
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(12)]
+    RowLabel:
+        text: root.title
+        shorten: True
+        shorten_from: 'right'
+    Switch:
+        id: sw
+        size_hint_x: None
+        width: dp(70)
+        active: root.active
+
+# ------------------------------------------------------------------ root
+<RootLayout>:
+    orientation: 'vertical'
+    ScreenManager:
+        id: sm
+        transition: FadeTransition(duration=0.15)
+        SetupScreen:
+        DashboardScreen:
+        ChatScreen:
+        HistoryScreen:
+        SettingsScreen:
+        AppsScreen:
+        FilesScreen:
+    BoxLayout:
+        id: nav
+        size_hint_y: None
+        height: dp(56)
+        canvas.before:
+            Color:
+                rgba: 1, 1, 1, 1
+            Rectangle:
+                pos: self.pos
+                size: self.size
+            Color:
+                rgba: 0.9, 0.92, 0.92, 1
+            Rectangle:
+                pos: self.x, self.top - dp(1)
+                size: self.width, dp(1)
+        NavButton:
+            text: 'Home'
+            active: app.current == 'home'
+            on_release: app.go('home')
+        NavButton:
+            text: 'Chat'
+            active: app.current == 'chat'
+            on_release: app.go('chat')
+        NavButton:
+            text: 'History'
+            active: app.current == 'history'
+            on_release: app.go('history')
+        NavButton:
+            text: 'Settings'
+            active: app.current in ('settings', 'apps', 'files')
+            on_release: app.go('settings')
+
+# ------------------------------------------------------------------ setup / model download
+<SetupScreen>:
+    name: 'setup'
+    ScrollView:
+        do_scroll_x: False
+        bar_width: 0
+        BoxLayout:
+            orientation: 'vertical'
+            size_hint_y: None
+            height: self.minimum_height
+            padding: dp(16)
+            spacing: dp(12)
+            Title:
+                text: 'Get your offline brain'
+            Body:
+                text: root.intro
+            BoxLayout:
+                id: tiers
+                orientation: 'vertical'
+                size_hint_y: None
+                height: self.minimum_height
+                spacing: dp(8)
+            Muted:
+                text: 'The model is downloaded once (Wi-Fi recommended) and then everything runs offline on your phone.'
+            Meter:
+                id: meter
+                opacity: 1 if root.downloading else 0
+            Muted:
+                text: root.progress_text
+            PButton:
+                text: 'Cancel download' if root.downloading else 'Confirm & download'
+                on_release: root.on_go()
+            GButton:
+                text: 'Not now'
+                disabled: root.downloading
+                on_release: root.on_later()
+
+# ------------------------------------------------------------------ dashboard
+<DashboardScreen>:
+    name: 'home'
+    ScrollView:
+        do_scroll_x: False
+        bar_width: 0
+        BoxLayout:
+            orientation: 'vertical'
+            size_hint_y: None
+            height: self.minimum_height
+            padding: dp(14)
+            spacing: dp(12)
+            Title:
+                text: "Hi, I'm " + app.ai_name
+            Muted:
+                text: root.summary
+            Card:
+                Section:
+                    text: 'Battery'
+                BoxLayout:
+                    size_hint_y: None
+                    height: dp(40)
+                    Label:
+                        text: root.batt_big
+                        font_size: '30sp'
+                        bold: True
+                        color: DARK
+                        text_size: self.size
+                        halign: 'left'
+                        valign: 'middle'
+                    Label:
+                        text: root.batt_state
+                        color: MUTED
+                        font_size: '14sp'
+                        text_size: self.size
+                        halign: 'right'
+                        valign: 'middle'
+                Meter:
+                    id: batt_meter
+                Muted:
+                    text: root.batt_tip
+            Card:
+                Section:
+                    text: 'Memory (RAM)'
+                Label:
+                    text: root.ram_big
+                    font_size: '20sp'
+                    bold: True
+                    color: DARK
+                    size_hint_y: None
+                    height: dp(30)
+                    text_size: self.size
+                    halign: 'left'
+                    valign: 'middle'
+                Meter:
+                    id: ram_meter
+                Muted:
+                    text: root.ram_tip
+            Card:
+                Section:
+                    text: 'Storage'
+                Label:
+                    text: root.stor_big
+                    font_size: '16sp'
+                    color: DARK
+                    size_hint_y: None
+                    height: dp(26)
+                    text_size: self.size
+                    halign: 'left'
+                    valign: 'middle'
+                Meter:
+                    id: stor_meter
+            Card:
+                Section:
+                    text: 'Brightness   ' + str(int(root.bright)) + '%'
+                Slider:
+                    id: bright_slider
+                    min: 1
+                    max: 100
+                    step: 1
+                    value: root.bright
+                    size_hint_y: None
+                    height: dp(40)
+                    cursor_size: dp(26), dp(26)
+                    value_track: True
+                    value_track_color: PRIMARY
+                    on_value: root.on_slider(self.value)
+                Muted:
+                    text: 'Brightness control needs a one-time permission.'
+                    height: self.texture_size[1] if root.need_perm else 0
+                    opacity: 1 if root.need_perm else 0
+                PButton:
+                    text: 'Allow brightness control'
+                    height: dp(46) if root.need_perm else 0
+                    opacity: 1 if root.need_perm else 0
+                    disabled: not root.need_perm
+                    on_release: root.grant()
+            Card:
+                Section:
+                    text: 'Ask ' + app.ai_name
+                GButton:
+                    text: 'Check my phone and give me tips'
+                    on_release: root.ask('Check my phone status and give me short tips to keep it fast.')
+                GButton:
+                    text: 'How do I free up RAM?'
+                    on_release: root.ask('How can I free up RAM on my phone?')
+                GButton:
+                    text: 'My phone is slow, help'
+                    on_release: root.ask('My phone feels slow. Help me troubleshoot it step by step.')
+            Muted:
+                text: 'Developed by Elias Sande'
+                halign: 'center'
+                bold: True
+
+# ------------------------------------------------------------------ chat
+<ChatScreen>:
+    name: 'chat'
+    BoxLayout:
+        orientation: 'vertical'
+        BoxLayout:
+            size_hint_y: None
+            height: dp(54)
+            padding: dp(14), dp(6)
+            spacing: dp(8)
+            Label:
+                text: app.ai_name
+                font_size: '20sp'
+                bold: True
+                color: DARK
+                text_size: self.size
+                halign: 'left'
+                valign: 'middle'
+            Label:
+                text: app.engine_status
+                font_size: '12sp'
+                color: MUTED
+                text_size: self.size
+                halign: 'right'
+                valign: 'middle'
+            Button:
+                text: 'New'
+                size_hint_x: None
+                width: dp(60)
+                font_size: '14sp'
+                bold: True
+                background_normal: ''
+                background_down: ''
+                background_color: 0, 0, 0, 0
+                color: PRIMARY_DARK
+                on_release: app.new_chat()
+        BoxLayout:
+            size_hint_y: None
+            height: dp(60) if root.no_model else 0
+            opacity: 1 if root.no_model else 0
+            padding: dp(14), dp(6)
+            spacing: dp(8)
+            canvas.before:
+                Color:
+                    rgba: 1, 0.96, 0.85, 1
+                Rectangle:
+                    pos: self.pos
+                    size: self.size
+            Label:
+                text: 'Download the model to start chatting.'
+                color: DARK
+                font_size: '13sp'
+                text_size: self.size
+                halign: 'left'
+                valign: 'middle'
+            Button:
+                text: 'Download'
+                size_hint_x: None
+                width: dp(100)
+                disabled: not root.no_model
+                bold: True
+                background_normal: ''
+                background_down: ''
+                background_color: PRIMARY
+                color: 1, 1, 1, 1
+                on_release: app.go('setup')
+        ScrollView:
+            id: scroll
+            do_scroll_x: False
+            bar_width: dp(3)
+            BoxLayout:
+                id: msgs
+                orientation: 'vertical'
+                size_hint_y: None
+                height: self.minimum_height
+                padding: dp(6)
+                spacing: dp(2)
+        BoxLayout:
+            size_hint_y: None
+            height: dp(60)
+            padding: dp(10), dp(8)
+            spacing: dp(8)
+            canvas.before:
+                Color:
+                    rgba: 1, 1, 1, 1
+                Rectangle:
+                    pos: self.pos
+                    size: self.size
+            FieldInput:
+                id: inp
+                height: dp(44)
+                hint_text: 'Message ' + app.ai_name
+                on_text_validate: root.on_send_button()
+            PButton:
+                text: 'Stop' if root.busy else 'Send'
+                size_hint_x: None
+                width: dp(76)
+                on_release: root.on_send_button()
+
+# ------------------------------------------------------------------ history
+<HistoryScreen>:
+    name: 'history'
+    BoxLayout:
+        orientation: 'vertical'
+        padding: dp(14), dp(10)
+        spacing: dp(10)
+        Title:
+            text: 'Chat history'
+        PButton:
+            text: 'New chat'
+            on_release: app.new_chat()
+        ScrollView:
+            do_scroll_x: False
+            bar_width: 0
+            BoxLayout:
+                id: rows
+                orientation: 'vertical'
+                size_hint_y: None
+                height: self.minimum_height
+                spacing: dp(8)
+
+# ------------------------------------------------------------------ settings
+<SettingsScreen>:
+    name: 'settings'
+    ScrollView:
+        do_scroll_x: False
+        bar_width: 0
+        BoxLayout:
+            orientation: 'vertical'
+            size_hint_y: None
+            height: self.minimum_height
+            padding: dp(14)
+            spacing: dp(12)
+            Title:
+                text: 'Settings'
+            Card:
+                Section:
+                    text: 'Personalise'
+                Muted:
+                    text: 'AI name'
+                FieldInput:
+                    id: ai_name
+                    hint_text: 'heroku'
+                    on_focus: if not self.focus: root.save_name(self.text)
+                Muted:
+                    text: 'Tone'
+                FieldSpinner:
+                    id: tone
+                    values: ['Friendly', 'Professional', 'Playful', 'Brief']
+                    on_text: root.save_tone(self.text)
+                Muted:
+                    text: 'Custom instructions (optional)'
+                FieldInput:
+                    id: custom
+                    multiline: True
+                    height: dp(90)
+                    hint_text: 'e.g. Call me Boss. Reply in Swahili when I do.'
+                    on_focus: if not self.focus: root.save_custom(self.text)
+                Muted:
+                    text: 'Always on: I know I was developed by Elias Sande.'
+            Card:
+                Section:
+                    text: 'Speed'
+                Muted:
+                    text: 'Max reply length: ' + str(int(root.max_tokens)) + ' tokens (shorter = faster)'
+                Slider:
+                    id: tok
+                    min: 48
+                    max: 512
+                    step: 16
+                    value: root.max_tokens
+                    size_hint_y: None
+                    height: dp(36)
+                    value_track: True
+                    value_track_color: PRIMARY
+                    on_value: root.save_tokens(self.value)
+                Muted:
+                    text: 'Memory of the chat (context size). Smaller is faster and lighter.'
+                FieldSpinner:
+                    id: ctx
+                    values: ['512', '768', '1024', '1536', '2048']
+                    on_text: root.save_ctx(self.text)
+                Muted:
+                    text: 'CPU threads'
+                FieldSpinner:
+                    id: threads
+                    values: ['Auto', '1', '2', '3', '4', '6', '8']
+                    on_text: root.save_threads(self.text)
+                BoxLayout:
+                    size_hint_y: None
+                    height: dp(44)
+                    RowLabel:
+                        text: 'Free RAM when app is in background'
+                    Switch:
+                        id: unload
+                        size_hint_x: None
+                        width: dp(70)
+                        on_active: root.save_unload(self.active)
+            Card:
+                Section:
+                    text: 'Model'
+                Body:
+                    text: app.model_label
+                GButton:
+                    text: 'Download / change model'
+                    on_release: app.go('setup')
+                GButton:
+                    text: 'Delete downloaded model'
+                    on_release: root.ask_delete_model()
+            Card:
+                Section:
+                    text: 'Connections'
+                GButton:
+                    text: 'Connected files  (' + str(root.file_count) + ')'
+                    on_release: app.go('files')
+                GButton:
+                    text: 'Connected apps  (' + str(root.app_count) + ')'
+                    on_release: app.go('apps')
+            Card:
+                Section:
+                    text: 'Tools'
+                GButton:
+                    text: 'Engine diagnostics'
+                    on_release: root.show_diagnostics()
+                GButton:
+                    text: 'Delete all chat history'
+                    on_release: root.ask_clear_chats()
+            Muted:
+                text: 'Heroku 1.0  -  developed by Elias Sande'
+                halign: 'center'
+                bold: True
+
+# ------------------------------------------------------------------ connected apps
+<AppsScreen>:
+    name: 'apps'
+    BoxLayout:
+        orientation: 'vertical'
+        padding: dp(14), dp(10)
+        spacing: dp(10)
+        BoxLayout:
+            size_hint_y: None
+            height: dp(44)
+            spacing: dp(8)
+            GButton:
+                text: 'Back'
+                size_hint_x: None
+                width: dp(80)
+                on_release: app.go('settings')
+            Title:
+                text: 'Connected apps'
+        Muted:
+            text: 'Apps switched on here can be opened by saying "open <app>" in chat.'
+        FieldInput:
+            id: search
+            hint_text: 'Search apps'
+            on_text: root.rebuild(self.text)
+        Muted:
+            id: state
+            text: root.state_text
+        ScrollView:
+            do_scroll_x: False
+            bar_width: dp(3)
+            BoxLayout:
+                id: rows
+                orientation: 'vertical'
+                size_hint_y: None
+                height: self.minimum_height
+                spacing: dp(6)
+
+# ------------------------------------------------------------------ connected files
+<FilesScreen>:
+    name: 'files'
+    BoxLayout:
+        orientation: 'vertical'
+        padding: dp(14), dp(10)
+        spacing: dp(10)
+        BoxLayout:
+            size_hint_y: None
+            height: dp(44)
+            spacing: dp(8)
+            GButton:
+                text: 'Back'
+                size_hint_x: None
+                width: dp(80)
+                on_release: app.go('settings')
+            Title:
+                text: 'Connected files'
+        Muted:
+            text: 'Add plain text files (.txt, .md, .csv, .json, .py ...). When your question matches something inside, I read that part before answering. Files stay on your phone.'
+        PButton:
+            text: 'Add files'
+            on_release: root.add_files()
+        Muted:
+            text: root.state_text
+        ScrollView:
+            do_scroll_x: False
+            bar_width: dp(3)
+            BoxLayout:
+                id: rows
+                orientation: 'vertical'
+                size_hint_y: None
+                height: self.minimum_height
+                spacing: dp(6)
