@@ -2,7 +2,7 @@ name: Build Heroku APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, chatgpt-heroku-build]
   workflow_dispatch:
     inputs:
       llama_ref:
@@ -81,9 +81,22 @@ jobs:
   # ---------------------------------------------------------------------------
   # 2) Build the APK (works with the proven Buildozer recipe) and bundle the engine.
   # ---------------------------------------------------------------------------
+  tests:
+    name: Python core tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Run offline core tests
+        run: |
+          chmod +x tests/fake-llama-server.sh
+          python -m unittest discover -s tests -v
+
   apk:
     name: Build APK
-    needs: engine
+    needs: [engine, tests]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-22.04
     steps:
