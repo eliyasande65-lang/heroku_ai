@@ -72,7 +72,7 @@ jobs:
           print("Generated real PNG launcher icon:", len(png), "bytes")
           PY
 
-      - name: Build ARMv7 debug APK
+      - name: Build universal ARMv7 plus ARM64 APK
         run: buildozer android debug
 
       - name: Upload APK
