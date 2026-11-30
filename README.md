@@ -1,29 +1,33 @@
-# Heroku AI
+# Heroku - offline phone houseboy (Kivy + llama.cpp)
 
-**Heroku** is an offline-first mobile phone houseboy built with Python and Kivy.
+Developed by Elias Sande. Runs fully offline on 32-bit (armeabi-v7a) and 64-bit Android phones.
 
-- Developer: Elias Sande
-- Android target: ARMv7 (`armeabi-v7a`) first, with 32-bit device support as the primary compatibility goal
-- Priorities: low latency, small footprint, privacy, useful phone guidance, and friendly conversation
+## Build the APK
+1. Create a GitHub repo and upload everything in this folder (keep the `.github` folder).
+2. Open the **Actions** tab -> *Build Heroku APK* -> **Run workflow** (it also runs on every push).
+3. Two jobs run: **engine** (compiles llama.cpp's `llama-server` for ARM, ~10 min) and **apk**
+   (Buildozer, 20-40 min the first time). Download the `heroku-apk` artifact when it finishes.
+4. If something fails, download the `build-log` artifact or read the "Show errors" step.
 
-## Project status
+If the engine job fails the APK still builds; the app then shows "engine missing" in chat.
+You can rebuild the engine from a different llama.cpp tag via *Run workflow -> llama_ref*.
 
-Initial scaffold: Kivy UI, local chat history, phone dashboard, personalization settings, model-download consent screen, and GitHub Actions APK build workflow.
+Note: the 32-bit engine is built with `-DGGML_LLAMAFILE=OFF` because llama.cpp's llamafile/sgemm.cpp
+kernels use fp16 NEON intrinsics that 32-bit ARM lacks (error: `use of undeclared identifier 'vld1q_f16'`).
 
-The on-device language model and native Android system bridge are separate integration milestones. Heroku must not claim a model is loaded or a phone action succeeded unless the corresponding component reports success.
+## First launch
+The app checks your RAM, recommends a model (Turbo 135M / **Balanced 360M** / Smart 0.5B), asks you to
+confirm, downloads it once from Hugging Face, then chats offline.
 
-## Run locally
+## What is where
+- `main.py` app + engine/model wiring  |  `ui/heroku.kv` layout  |  `ui/screens.py` screen logic
+- `core/router.py` instant commands (battery, ram, storage, brightness, open app, "who made you")
+- `core/engine.py` runs `llama-server` and streams tokens  |  `core/models.py` tiers + resumable download
+- `core/persona.py` AI name/tone/identity prompt  |  `core/store.py` settings + chat history (JSON)
+- `core/files.py` connected text files (keyword search)  |  `core/sysinfo.py` Android phone state
+- `tests/` desktop tests with a fake engine: `python3 -m unittest discover -s tests`
 
-Install Python and Kivy for your platform, then:
-
-```bash
-python main.py
-```
-
-## Build Android APK
-
-Push to `main` or manually dispatch the `Android APK` workflow. The workflow uses Buildozer/python-for-android and uploads the APK as a workflow artifact.
-
-## Privacy
-
-Chat history is stored locally on the device. The initial scaffold does not upload conversations or include a remote chat service.
+## Things to know
+- Brightness control needs a one-time "modify system settings" permission (button on the Home tab).
+- Android blocks apps from killing other apps, so "tasks" means guidance plus phone stats.
+- Settings > Engine diagnostics shows the engine path, last error and log: send it if chat will not start.
