@@ -1,0 +1,23 @@
+[app]
+title = Heroku
+package.name = heroku
+package.domain = ke.elias.sande
+source.dir = .
+source.include_exts = py,kv,png,jpg,jpeg,atlas,json,txt
+version = 0.1.0
+requirements = python3,kivy
+orientation = portrait
+fullscreen = 0
+android.api = 35
+android.minapi = 21
+android.ndk = 25b
+android.archs = armeabi-v7a
+android.permissions = INTERNET
+android.accept_sdk_license = True
+android.private_storage = True
+android.allow_backup = False
+p4a.bootstrap = sdl2
+
+[buildozer]
+log_level = 2
+warn_on_root = 1
